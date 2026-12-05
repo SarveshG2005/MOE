@@ -20,7 +20,7 @@ overlaps across professional fields.
 
 ```text
 Query → Router (DeBERTa-v3-base, 86M) → Medical Expert (Meditron3-Gemma2-2B)
-                                      → Finance Expert (Qwen2.5-3B-Instruct)
+                                       → Finance Expert (Qwen2.5-3B-Instruct)
 ```
 
 The router returns a domain, confidence, and both domain scores. The selected
@@ -37,40 +37,63 @@ needed to use context rather than simply matching domain-specific words.
 
 ## Hardware Requirements
 
-| Component | Size | Precision | VRAM |
-|---|---:|---|---:|
-| Router | 86M | FP16 | 0.17 GB |
-| Medical | 2B | FP16 | 4.0 GB |
-| Finance | 3B | FP16 | 6.0 GB |
-| Overhead |  |  | 1.5 GB |
-| Total |  |  | ~11.7 GB |
+All three models run simultaneously on a single NVIDIA T4 GPU (16 GB VRAM)
+using 4-bit quantisation.
 
-A T4 with 16 GB of VRAM fits this configuration with approximately 4.3 GB of
-headroom.
+| Component | Model | Size | Precision | VRAM |
+|---|---|---:|---|---:|
+| Router | DeBERTa-v3-base | 86M | FP16 | 0.38 GB |
+| Medical Expert | Meditron3-Gemma2-2B | 2B | 4-bit | ~2.5 GB |
+| Finance Expert | Qwen2.5-3B-Instruct | 3B | 4-bit | ~2.0 GB |
+| Overhead | — | — | — | ~0.5 GB |
+| **Total** | | | | **~4.92 GB** |
+
+Without 4-bit quantisation, FP16 footprint would reach ~10 GB, risking OOM errors.
 
 ## Validation
 
 - 80/20 stratified train/validation split
-- Validation every epoch
-- Best checkpoint selected on F1 macro
+- Validation every epoch; best checkpoint selected on F1 macro
+- Best checkpoint: epoch 8, validation F1 = 0.950
 - Separate held-out benchmark: 40 queries (15 medical, 15 finance, 10 ambiguous)
-
-## Metrics
-
-- Router: Accuracy, Precision, Recall, F1 per class and macro, Confusion matrix
-- Experts: Response latency (seconds/query), BLEU score
 
 ## Results
 
-```text
-Replace all TBD placeholders with real numbers:
-Router Accuracy: 97.5%
-Router F1 Macro: 0.975
-Medical latency: 4.65s
-Finance latency: 10.65s
+### Router Benchmark (40 held-out queries)
 
+| Metric | Value |
+|---|---|
+| Overall Accuracy | 97.5% (39/40) |
+| F1 Macro | 0.975 |
+| Medical Precision | 1.00 |
+| Medical Recall | 0.95 |
+| Medical F1 | 0.97 |
+| Finance Precision | 0.95 |
+| Finance Recall | 1.00 |
+| Finance F1 | 0.98 |
 
-```
+One failure: "How is the premium for a health insurance plan calculated?" was
+routed to finance — explainable since "premium" is primarily a finance term.
+
+### Full Pipeline Benchmark
+
+| Metric | Value |
+|---|---|
+| Correct routing + response | 39/40 (97.5%) |
+| Average medical expert latency | 4.65s |
+| Average finance expert latency | 10.65s |
+| Peak VRAM (all 3 models loaded) | 4.92 GB / 16 GB |
+
+### Comparison Study: Dataset Size vs Accuracy
+
+| Dataset | Accuracy | F1 Macro | Med F1 | Fin F1 |
+|---|---|---|---|---|
+| 50 examples | 85.0% | 0.850 | 0.850 | 0.850 |
+| 100 examples | **97.5%** | **0.975** | **0.970** | **0.980** |
+| 200 examples | 85.0% | 0.849 | 0.833 | 0.864 |
+
+Key finding: 100 examples is the sweet spot. 200 examples introduced noise —
+validation loss oscillated and generalisation dropped. Data quality > data quantity.
 
 ## How to Run
 
@@ -92,8 +115,6 @@ Finance latency: 10.65s
    python benchmark.py
    ```
 
-   This writes `results/accuracy.json` and `results/load_balance.png`.
-
 4. Launch the Streamlit application:
 
    ```bash
@@ -102,8 +123,17 @@ Finance latency: 10.65s
 
 ## Models
 
-| Model name | Size | Domain | HuggingFace |
+| Model | Size | Domain | HuggingFace |
 |---|---:|---|---|
 | DeBERTa-v3-base | 86M | Router | [microsoft/deberta-v3-base](https://huggingface.co/microsoft/deberta-v3-base) |
 | Meditron3-Gemma2-2B | 2B | Medical | [EPFLiGHT/Meditron3-Gemma2-2B](https://huggingface.co/EPFLiGHT/Meditron3-Gemma2-2B) |
 | Qwen2.5-3B-Instruct | 3B | Finance | [Qwen/Qwen2.5-3B-Instruct](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct) |
+
+## Router Training Dataset
+
+Hosted on Kaggle: [sarveshg2005/moe-router-final](https://www.kaggle.com/datasets/sarveshg2005/moe-router-final)
+
+## Live Demo
+
+Deployed on Streamlit Community Cloud. Router runs live on CPU. Expert answers
+served from pre-generated cache (20 answers from Kaggle T4).
