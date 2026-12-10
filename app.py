@@ -62,7 +62,7 @@ def get_explanation(query, domain, confidence, scores):
         other_score = scores["medical"]
 
     if matched:
-        keyword_line = f"Detected domain signals: **{', '.join(matched[:3])}**."
+       keyword_line = f"Keyword hints: <b>{', '.join(matched[:3])}</b>."
     else:
         keyword_line = "No explicit domain keywords — decision based on contextual semantics."
 
