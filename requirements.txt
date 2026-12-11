@@ -6,3 +6,4 @@ sentencepiece
 streamlit
 matplotlib
 pandas
+requests

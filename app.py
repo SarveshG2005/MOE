@@ -1,8 +1,10 @@
 """Streamlit interface for the Medical-Finance MoE.
-   Router runs live on CPU. Expert answers served from pre-generated cache.
+   Router runs live on CPU. Experts run live on a Kaggle T4 backend when
+   BACKEND_URL is set in Streamlit secrets; otherwise answers come from cache.
 """
 
 import json
+import requests
 import torch
 import torch.nn.functional as F
 import streamlit as st
@@ -62,7 +64,7 @@ def get_explanation(query, domain, confidence, scores):
         other_score = scores["medical"]
 
     if matched:
-       keyword_line = f"Keyword hints: <b>{', '.join(matched[:3])}</b>."
+        keyword_line = f"Keyword hints: <b>{', '.join(matched[:3])}</b>."
     else:
         keyword_line = "No explicit domain keywords — decision based on contextual semantics."
 
@@ -75,13 +77,30 @@ def get_explanation(query, domain, confidence, scores):
 
     return f"{keyword_line} {certainty}"
 
+# ── Answer: live backend first, cache as fallback ─────────────────────────────
 def get_answer(query, domain, cache):
+    try:
+        backend = st.secrets.get("BACKEND_URL", "")
+    except Exception:
+        backend = ""
+    if backend:
+        try:
+            r = requests.post(
+                backend.rstrip("/") + "/generate",
+                json={"query": query, "domain": domain},
+                timeout=120,
+            )
+            data = r.json()
+            if data.get("answer"):
+                return data["answer"], f"⚡ Live expert answer ({data['latency']}s on Kaggle T4)"
+        except Exception:
+            pass  # backend offline, fall back to cache
     if query in cache:
-        return cache[query]["answer"], True
+        return cache[query]["answer"], "✅ Exact cache match (backend offline)"
     for v in cache.values():
         if v["domain"] == domain:
-            return v["answer"] + "\n\n*(Sample answer — live inference not available on free CPU)*", False
-    return "No cached answer available for this domain.", False
+            return v["answer"], "📂 Backend offline: sample answer, not for this question"
+    return "No answer available.", "⚠️ No answer"
 
 # ── Page config ───────────────────────────────────────────────────────────────
 st.set_page_config(page_title="Medical-Finance MoE", layout="wide", page_icon="🧠")
@@ -174,7 +193,7 @@ with st.sidebar:
 
 # ── Main ──────────────────────────────────────────────────────────────────────
 st.markdown("# 🧠 Medical · Finance Mixture of Experts")
-st.caption("Router runs live on CPU · Expert answers pre-generated on T4 GPU (Kaggle)")
+st.caption("Router runs live on CPU · Experts run live on Kaggle T4 when the backend is online")
 
 router_tokenizer, router_model = load_router()
 cache = load_cache()
@@ -182,9 +201,9 @@ cache = load_cache()
 query = st.text_input("Enter your query", placeholder="e.g. What are symptoms of type 2 diabetes?")
 
 if st.button("Submit", type="primary") and query.strip():
-    with st.spinner("Routing query..."):
+    with st.spinner("Routing and generating..."):
         domain, confidence, scores = route(query, router_tokenizer, router_model)
-        answer, exact_match = get_answer(query, domain, cache)
+        answer, source_label = get_answer(query, domain, cache)
         explanation = get_explanation(query, domain, confidence, scores)
 
     # Save to history
@@ -198,7 +217,6 @@ if st.button("Submit", type="primary") and query.strip():
     icon = "🩺" if domain == "medical" else "📈"
     card_class = f"{domain}-card"
     badge_class = f"badge-{domain}"
-    other_domain = "finance" if domain == "medical" else "medical"
 
     st.markdown(f"""
     <div class="result-card {card_class}">
@@ -220,10 +238,12 @@ if st.button("Submit", type="primary") and query.strip():
         st.caption(f"{scores['finance']:.2%}")
 
     # Explanation
-    st.markdown(f'<div class="explanation-box">🔍 <b>Why {domain}?</b> {explanation}</div>', unsafe_allow_html=True)
+    st.markdown(
+        f'<div class="explanation-box">🔍 <b>Why {domain}?</b> {explanation}</div>',
+        unsafe_allow_html=True,
+    )
 
     # Answer
     st.markdown("### 💬 Expert Response")
-    match_label = "✅ Exact cache match" if exact_match else "📂 Nearest cached answer"
-    st.caption(match_label)
+    st.caption(source_label)
     st.markdown(f'<div class="answer-box">{escape(answer)}</div>', unsafe_allow_html=True)
