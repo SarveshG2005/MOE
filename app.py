@@ -1,5 +1,5 @@
 """Streamlit interface for the Medical-Finance MoE.
-   Router runs live on CPU. Experts run live on a Kaggle T4 backend when
+   Router runs live on CPU. Experts run live on a T4 GPU backend when
    BACKEND_URL is set in Streamlit secrets; otherwise answers come from cache.
 """
 
@@ -92,7 +92,7 @@ def get_answer(query, domain, cache):
             )
             data = r.json()
             if data.get("answer"):
-                return data["answer"], f"⚡ Live expert answer ({data['latency']}s on Kaggle T4)"
+                return data["answer"], f"⚡ Live expert answer ({data['latency']}s on T4 GPU backend)"
         except Exception:
             pass  # backend offline, fall back to cache
     if query in cache:
@@ -189,11 +189,11 @@ with st.sidebar:
 | Finance (3B) | ~2.0 GB |
 | **Total** | **~4.92 GB** |
 """)
-    st.caption("4-bit quantization · Kaggle T4 · 16GB")
+    st.caption("4-bit quantization · T4 · 16GB")
 
 # ── Main ──────────────────────────────────────────────────────────────────────
 st.markdown("# 🧠 Medical · Finance Mixture of Experts")
-st.caption("Router runs live on CPU · Experts run live on Kaggle T4 when the backend is online")
+st.caption("Router runs live on CPU · Experts run live on a T4 GPU backend when it is online")
 
 router_tokenizer, router_model = load_router()
 cache = load_cache()

@@ -13,8 +13,7 @@ FINANCE_MODEL = "Qwen/Qwen2.5-3B-Instruct"
 MAX_NEW_TOKENS = 200
 
 # ── Hardware reference (T4 = 16 GB VRAM) ─────────────────────────────────────
-# Router  (86M  FP16): 0.17 GB
-# Medical (2B   FP16): 4.0  GB
-# Finance (3B   FP16): 6.0  GB
-# Overhead           : 1.5  GB
-# Total peak         : ~11.7 GB  →  fits T4 with 4.3 GB headroom
+# Router  (DeBERTa-v3-base, FP16): 0.38 GB
+# Medical (2B,  4-bit)           : ~2.5 GB
+# Finance (3B,  4-bit)           : ~2.0 GB
+# Total peak (measured)          : ~4.92 GB  →  fits T4 with ~11 GB headroom
